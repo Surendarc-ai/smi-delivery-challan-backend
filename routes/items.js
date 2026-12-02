@@ -5,6 +5,19 @@ import { authMiddleware } from '../middleware/auth.js';
 const router = Router();
 router.use(authMiddleware);
 
+function escapeRegex(ch) {
+  return ch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+async function findDuplicateItem(description, excludeId = null) {
+  const compact = String(description || '').replace(/\s+/g, '');
+  if (!compact) return null;
+  const pattern = `^\\s*${[...compact].map(escapeRegex).join('\\s*')}\\s*$`;
+  const query = { description: new RegExp(pattern, 'i') };
+  if (excludeId) query._id = { $ne: excludeId };
+  return Item.findOne(query).lean();
+}
+
 router.get('/', async (req, res) => {
   try {
     const search = String(req.query.search || '').trim();
@@ -45,6 +58,12 @@ router.post('/', async (req, res) => {
   try {
     const { description, unit, hsnCode, rate } = req.body;
     if (!description?.trim()) return res.status(400).json({ error: 'Description is required' });
+    const existing = await findDuplicateItem(description);
+    if (existing) {
+      return res.status(409).json({
+        error: `Item already exists as "${existing.description}"`,
+      });
+    }
     const item = await Item.create({
       description: description.trim(),
       hsnCode: String(hsnCode || '').trim(),
@@ -60,7 +79,17 @@ router.post('/', async (req, res) => {
 router.put('/:id', async (req, res) => {
   try {
     const updates = {};
-    if (req.body.description != null) updates.description = req.body.description;
+    if (req.body.description != null) {
+      const desc = String(req.body.description).trim();
+      if (!desc) return res.status(400).json({ error: 'Description is required' });
+      const existing = await findDuplicateItem(desc, req.params.id);
+      if (existing) {
+        return res.status(409).json({
+          error: `Item already exists as "${existing.description}"`,
+        });
+      }
+      updates.description = desc;
+    }
     if (req.body.hsnCode != null) updates.hsnCode = String(req.body.hsnCode).trim();
     if (req.body.unit != null) updates.unit = req.body.unit;
     if (req.body.rate != null) updates.rate = Number(req.body.rate) || 0;
