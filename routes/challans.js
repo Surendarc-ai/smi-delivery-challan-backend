@@ -82,15 +82,41 @@ router.use(async (_req, _res, next) => {
 router.get('/', async (req, res) => {
   try {
     const search = String(req.query.search || '').trim();
-    const companyFilter = req.query.company || '';
+    const companyRaw = String(req.query.company || '').trim();
+    const companyIds = companyRaw
+      ? [...new Set(companyRaw.split(',').map((s) => s.trim()).filter(Boolean))]
+      : [];
     const filter = {};
-    if (companyFilter) filter.company = companyFilter;
+    if (companyIds.length === 1) filter.company = companyIds[0];
+    else if (companyIds.length > 1) filter.company = { $in: companyIds };
+    if (req.query.billed === 'true') filter.billed = true;
+    else if (req.query.billed === 'false') filter.billed = { $ne: true };
     if (search) {
-      filter.$or = [
-        ...(Number.isFinite(Number(search)) ? [{ challanNo: Number(search) }] : []),
-        { partyDcNo: new RegExp(search, 'i') },
-        { partyGstin: new RegExp(search, 'i') },
+      const or = [
+        { partyDcNo: new RegExp(search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i') },
+        { partyGstin: new RegExp(search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i') },
       ];
+
+      const fullMatch = search.match(/^([a-z0-9]+)\s*\/\s*dc\s*\/\s*(\d+)$/i);
+      const dcOnlyMatch = search.match(/^dc\s*\/\s*(\d+)$/i);
+
+      if (fullMatch) {
+        const [, code, numStr] = fullMatch;
+        const comp = await Company.findOne({ code: code.toUpperCase() }).select('_id').lean();
+        const num = Number(numStr);
+        if (comp && Number.isFinite(num)) {
+          or.push({ company: comp._id, challanNo: num });
+        } else if (Number.isFinite(num)) {
+          or.push({ challanNo: num });
+        }
+      } else if (dcOnlyMatch) {
+        const num = Number(dcOnlyMatch[1]);
+        if (Number.isFinite(num)) or.push({ challanNo: num });
+      } else if (/^\d+$/.test(search)) {
+        or.push({ challanNo: Number(search) });
+      }
+
+      filter.$or = or;
     }
 
     const hasLimit = req.query.limit != null && req.query.limit !== '';
