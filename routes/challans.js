@@ -178,7 +178,7 @@ router.get('/:id', async (req, res) => {
 router.post('/', async (req, res) => {
   try {
     const {
-      date, customer, company, partyDcNo, partyDcDate, partyGstin, lines, notes,
+      date, customer, company, partyDcNo, partyDcDate, partyGstin, lines, approxValue, notes,
     } = req.body;
 
     if (!date || !customer) {
@@ -202,6 +202,7 @@ router.post('/', async (req, res) => {
       partyDcDate: partyDcDate ? new Date(partyDcDate) : null,
       partyGstin: partyGstin || '',
       lines: lines.map(mapLineInput),
+      approxValue: approxValue || '',
       notes: notes || '',
       createdBy: req.userId,
     });
@@ -219,7 +220,7 @@ router.post('/', async (req, res) => {
 router.put('/:id', async (req, res) => {
   try {
     const updates = {};
-    const fields = ['partyDcNo', 'partyGstin', 'notes'];
+    const fields = ['partyDcNo', 'partyGstin', 'approxValue', 'notes'];
     for (const f of fields) {
       if (req.body[f] != null) updates[f] = req.body[f];
     }

@@ -20,6 +20,7 @@ const deliveryChallanSchema = new mongoose.Schema({
   partyDcDate: { type: Date, default: null },
   partyGstin: { type: String, default: '' },
   lines: { type: [lineSchema], default: [] },
+  approxValue: { type: String, default: '' },
   notes: { type: String, default: '' },
   billed: { type: Boolean, default: false },
   createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },

@@ -18,14 +18,21 @@ async function findDuplicateItem(description, excludeId = null) {
   return Item.findOne(query).lean();
 }
 
+function spaceInsensitivePattern(search) {
+  const compact = String(search || '').replace(/\s+/g, '');
+  if (!compact) return null;
+  return [...compact].map(escapeRegex).join('\\s*');
+}
+
 router.get('/', async (req, res) => {
   try {
     const search = String(req.query.search || '').trim();
-    const filter = search
+    const flexible = spaceInsensitivePattern(search);
+    const filter = flexible
       ? {
           $or: [
-            { description: new RegExp(search, 'i') },
-            { hsnCode: new RegExp(search, 'i') },
+            { description: new RegExp(flexible, 'i') },
+            { hsnCode: new RegExp(flexible, 'i') },
           ],
         }
       : {};

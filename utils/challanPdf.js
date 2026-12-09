@@ -240,7 +240,7 @@ export async function buildChallanPdf(challan) {
 
     const headerH2 = 18;
     const rowH = 18;
-    const footerReserve = 100; // total + summary + authorised signature
+    const footerReserve = 136; // total + approx value + summary + authorised signature
     const minEmpty = Math.min(Number(fmt.minEmptyRows) || 6, 6);
     const minRows = Math.max(lines.length, minEmpty);
     const maxRows = Math.max(1, Math.floor((pageH - m - footerReserve - y - headerH2) / rowH));
@@ -317,6 +317,18 @@ export async function buildChallanPdf(challan) {
     });
     y += totalH;
     drawHLine(doc, left, right, y);
+
+    // Approx value (before summary)
+    const approxValue = String(challan.approxValue || '').trim();
+    if (approxValue) {
+      const approxH = 28;
+      doc.rect(left, y, width, approxH).stroke();
+      doc.fontSize(7).font('Helvetica').fillColor('#555555')
+        .text('Approx value', left + 5, y + 4, { width: width - 10, lineBreak: false });
+      doc.fillColor('#000000').fontSize(body).font('Helvetica')
+        .text(approxValue, left + 5, y + 14, { width: width - 10, height: 12, ellipsis: true });
+      y += approxH;
+    }
 
     // Summary only (no amount-in-words)
     const notes = String(challan.notes || '').trim();
