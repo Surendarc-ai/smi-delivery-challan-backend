@@ -86,15 +86,22 @@ router.get('/', async (req, res) => {
     const companyIds = companyRaw
       ? [...new Set(companyRaw.split(',').map((s) => s.trim()).filter(Boolean))]
       : [];
+    const customerRaw = String(req.query.customer || '').trim();
+    const customerIds = customerRaw
+      ? [...new Set(customerRaw.split(',').map((s) => s.trim()).filter(Boolean))]
+      : [];
     const filter = {};
     if (companyIds.length === 1) filter.company = companyIds[0];
     else if (companyIds.length > 1) filter.company = { $in: companyIds };
+    if (customerIds.length === 1) filter.customer = customerIds[0];
+    else if (customerIds.length > 1) filter.customer = { $in: customerIds };
     if (req.query.billed === 'true') filter.billed = true;
     else if (req.query.billed === 'false') filter.billed = { $ne: true };
     if (search) {
+      const escaped = search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       const or = [
-        { partyDcNo: new RegExp(search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i') },
-        { partyGstin: new RegExp(search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i') },
+        { partyDcNo: new RegExp(escaped, 'i') },
+        { partyGstin: new RegExp(escaped, 'i') },
       ];
 
       const fullMatch = search.match(/^([a-z0-9]+)\s*\/\s*dc\s*\/\s*(\d+)$/i);
