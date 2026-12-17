@@ -36,176 +36,13 @@ Parameters:
 
 Globals:
   Function:
-    Timeout: 45
+    Timeout: 30
     MemorySize: 512
     Runtime: nodejs20.x
     Architectures:
       - arm64
 
 Resources:
-  # --- VPC (fixed egress IP for Atlas allowlist) ---
-  AppVpc:
-    Type: AWS::EC2::VPC
-    Properties:
-      CidrBlock: 10.20.0.0/16
-      EnableDnsSupport: true
-      EnableDnsHostnames: true
-      Tags:
-        - Key: Name
-          Value: smi-delivery-challan-vpc
-
-  InternetGateway:
-    Type: AWS::EC2::InternetGateway
-    Properties:
-      Tags:
-        - Key: Name
-          Value: smi-delivery-challan-igw
-
-  AttachGateway:
-    Type: AWS::EC2::VPCGatewayAttachment
-    Properties:
-      VpcId: !Ref AppVpc
-      InternetGatewayId: !Ref InternetGateway
-
-  PublicSubnetA:
-    Type: AWS::EC2::Subnet
-    Properties:
-      VpcId: !Ref AppVpc
-      AvailabilityZone: !Select [0, !GetAZs '']
-      CidrBlock: 10.20.0.0/24
-      MapPublicIpOnLaunch: true
-      Tags:
-        - Key: Name
-          Value: smi-delivery-challan-public-a
-
-  PublicSubnetB:
-    Type: AWS::EC2::Subnet
-    Properties:
-      VpcId: !Ref AppVpc
-      AvailabilityZone: !Select [1, !GetAZs '']
-      CidrBlock: 10.20.1.0/24
-      MapPublicIpOnLaunch: true
-      Tags:
-        - Key: Name
-          Value: smi-delivery-challan-public-b
-
-  PrivateSubnetA:
-    Type: AWS::EC2::Subnet
-    Properties:
-      VpcId: !Ref AppVpc
-      AvailabilityZone: !Select [0, !GetAZs '']
-      CidrBlock: 10.20.10.0/24
-      MapPublicIpOnLaunch: false
-      Tags:
-        - Key: Name
-          Value: smi-delivery-challan-private-a
-
-  PrivateSubnetB:
-    Type: AWS::EC2::Subnet
-    Properties:
-      VpcId: !Ref AppVpc
-      AvailabilityZone: !Select [1, !GetAZs '']
-      CidrBlock: 10.20.11.0/24
-      MapPublicIpOnLaunch: false
-      Tags:
-        - Key: Name
-          Value: smi-delivery-challan-private-b
-
-  NatEip:
-    Type: AWS::EC2::EIP
-    DependsOn: AttachGateway
-    Properties:
-      Domain: vpc
-      Tags:
-        - Key: Name
-          Value: smi-delivery-challan-nat-eip
-
-  NatGateway:
-    Type: AWS::EC2::NatGateway
-    Properties:
-      AllocationId: !GetAtt NatEip.AllocationId
-      SubnetId: !Ref PublicSubnetA
-      Tags:
-        - Key: Name
-          Value: smi-delivery-challan-nat
-
-  PublicRouteTable:
-    Type: AWS::EC2::RouteTable
-    Properties:
-      VpcId: !Ref AppVpc
-      Tags:
-        - Key: Name
-          Value: smi-delivery-challan-public-rt
-
-  PublicRoute:
-    Type: AWS::EC2::Route
-    DependsOn: AttachGateway
-    Properties:
-      RouteTableId: !Ref PublicRouteTable
-      DestinationCidrBlock: 0.0.0.0/0
-      GatewayId: !Ref InternetGateway
-
-  PublicSubnetARouteAssoc:
-    Type: AWS::EC2::SubnetRouteTableAssociation
-    Properties:
-      SubnetId: !Ref PublicSubnetA
-      RouteTableId: !Ref PublicRouteTable
-
-  PublicSubnetBRouteAssoc:
-    Type: AWS::EC2::SubnetRouteTableAssociation
-    Properties:
-      SubnetId: !Ref PublicSubnetB
-      RouteTableId: !Ref PublicRouteTable
-
-  PrivateRouteTable:
-    Type: AWS::EC2::RouteTable
-    Properties:
-      VpcId: !Ref AppVpc
-      Tags:
-        - Key: Name
-          Value: smi-delivery-challan-private-rt
-
-  PrivateRoute:
-    Type: AWS::EC2::Route
-    Properties:
-      RouteTableId: !Ref PrivateRouteTable
-      DestinationCidrBlock: 0.0.0.0/0
-      NatGatewayId: !Ref NatGateway
-
-  PrivateSubnetARouteAssoc:
-    Type: AWS::EC2::SubnetRouteTableAssociation
-    Properties:
-      SubnetId: !Ref PrivateSubnetA
-      RouteTableId: !Ref PrivateRouteTable
-
-  PrivateSubnetBRouteAssoc:
-    Type: AWS::EC2::SubnetRouteTableAssociation
-    Properties:
-      SubnetId: !Ref PrivateSubnetB
-      RouteTableId: !Ref PrivateRouteTable
-
-  # S3 via gateway endpoint (logo traffic skips NAT)
-  S3GatewayEndpoint:
-    Type: AWS::EC2::VPCEndpoint
-    Properties:
-      VpcId: !Ref AppVpc
-      ServiceName: !Sub 'com.amazonaws.${AWS::Region}.s3'
-      VpcEndpointType: Gateway
-      RouteTableIds:
-        - !Ref PrivateRouteTable
-
-  LambdaSecurityGroup:
-    Type: AWS::EC2::SecurityGroup
-    Properties:
-      GroupDescription: Egress for delivery-challan Lambda (Atlas + AWS APIs)
-      VpcId: !Ref AppVpc
-      SecurityGroupEgress:
-        - IpProtocol: -1
-          CidrIp: 0.0.0.0/0
-      Tags:
-        - Key: Name
-          Value: smi-delivery-challan-lambda-sg
-
   DeliveryChallanApi:
     Type: AWS::Serverless::HttpApi
     Properties:
@@ -261,12 +98,6 @@ Resources:
       Handler: lambda.handler
       CodeUri: .
       Description: SMI Delivery Challan Express API
-      VpcConfig:
-        SecurityGroupIds:
-          - !Ref LambdaSecurityGroup
-        SubnetIds:
-          - !Ref PrivateSubnetA
-          - !Ref PrivateSubnetB
       Environment:
         Variables:
           MONGODB_URI: !Ref MongoDbUri
@@ -307,9 +138,3 @@ Outputs:
   LogoBucketName:
     Description: S3 bucket for company logos
     Value: !Ref LogoBucket
-  NatEip:
-    Description: Fixed outbound IP for Lambda — add this /32 in MongoDB Atlas Network Access, then remove 0.0.0.0/0
-    Value: !Ref NatEip
-  DevLaptopIpHint:
-    Description: Also allowlist your current laptop public IP in Atlas (update when ISP IP changes)
-    Value: Add current IP in Atlas Network Access for local npm run dev
